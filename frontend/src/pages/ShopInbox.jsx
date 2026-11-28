@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Alert, AuthImage, StatusBadge } from '../components';
+import QuoteBox from './QuoteBox';
 
 // Shop sees the repair / trade-in requests that owners have sent to it.
 export default function ShopInbox() {
@@ -34,6 +35,7 @@ export default function ShopInbox() {
                 {r.request_type === 'repair' ? 'Repair' : 'Trade-in'} · {r.device_type}{r.condition ? ` · ${r.condition}` : ''} · from {r.owner_name} · received {new Date(r.sent_at).toLocaleDateString()}
               </p>
               <p className="desc">{r.description}</p>
+                            <QuoteBox request={r} />
             </div>
           </article>
         ))}
