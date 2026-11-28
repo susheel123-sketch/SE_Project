@@ -57,6 +57,8 @@ export default function MyRequests() {
                 {r.request_type === 'repair' ? 'Repair' : 'Trade-in'} · {r.device_type} · {r.photo_ids.length} photo{r.photo_ids.length === 1 ? '' : 's'} · created {new Date(r.created_at).toLocaleDateString()}
               </p>
               <p className="desc">{r.description}</p>
+                            <QuoteBox request={r} />
+              {r.status !== 'draft' && <Link to={`/requests/${r.request_id}/quotes`} className="btn ghost small">{r.request_type === 'trade_in' ? 'View offers' : 'View quotes'}</Link>}
               {EDITABLE.includes(r.status) && (
                 <div className="actions">
                   {r.status === 'draft' && <Link to={`/requests/${r.request_id}/send`} className="btn small">Send to shops</Link>}
