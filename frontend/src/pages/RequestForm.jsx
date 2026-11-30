@@ -59,7 +59,9 @@ export default function RequestForm() {
     if (form.request_type === 'trade_in') {
     if (!form.condition) local.condition = 'Device condition is required.';
     if (!form.imei_serial.trim()) local.imei_serial = 'IMEI or serial number is required.';
+    else if (form.imei_serial.trim().length > 40) local.imei_serial = 'IMEI or serial must be 40 characters or fewer.';
     if (!form.seller_declared) local.seller_declared = 'You must confirm the seller declaration.';
+
     }
     if (Object.keys(local).length) { setErrors(local); setMessage('Please fix the highlighted fields.'); return; }
 
@@ -85,11 +87,11 @@ export default function RequestForm() {
 
   return (
     <form className="panel" onSubmit={submit} noValidate>
-      <h1>{editing ? 'Edit request' : 'New repair request'}</h1>
+      <h1>{editing ? 'Edit request' : form.request_type === 'trade_in' ? 'New trade-in request' : 'New repair request'}</h1>
       <p className="muted">Describe the problem clearly and add photos so shops can give you an accurate quote.</p>
       <Alert>{message}</Alert>
       <Field label="Request type" error={errors.request_type}>
-        <select value={form.request_type} onChange={set('request_type')}>
+        <select value={form.request_type} onChange={set('request_type')} disabled={editing}>
           <option value="repair">Repair</option>
           <option value="trade_in">Trade-in</option>
         </select>
