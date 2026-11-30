@@ -128,4 +128,46 @@ router.get('/', requireRole('owner', 'shop'), async (req, res, next) => {
     return res.json({ quotes: rows });
   } catch (err) { return next(err); }
 });
+// POST /api/quotes/:id/accept — the request's owner accepts one quote/offer and books a drop-off slot.
+// The other pending quotes become 'declined', the request becomes 'accepted', and a Job is created with status 'booked'.
+// body: { "slot_time": "2026-12-05T11:00" }
+router.post('/:id(\\d+)/accept', requireRole('owner'), async (req, res, next) => {
+  const slot = new Date(req.body.slot_time);
+  if (!req.body.slot_time || Number.isNaN(slot.getTime()) || slot <= new Date()) {
+    return res.status(400).json({ error: 'Please check the form.', fields: { slot_time: 'Pick a future date and time.' } });
+  }
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Lock the request row so two clicks at the same time cannot accept two quotes.
+    const { rows } = await client.query(
+      `SELECT q.quote_id, q.status, r.request_id, r.status AS request_status
+       FROM quote_offers q JOIN requests r ON r.request_id = q.request_id
+       WHERE q.quote_id = $1 AND r.owner_id = $2
+       FOR UPDATE OF r`,
+      [req.params.id, req.user.id],
+    );
+    const q = rows[0];
+    if (!q) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Quote not found.' }); }
+    if (q.request_status !== 'open' || q.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'This quote can no longer be accepted.' });
+    }
+    await client.query("UPDATE quote_offers SET status = 'accepted' WHERE quote_id = $1", [q.quote_id]);
+    await client.query(
+      "UPDATE quote_offers SET status = 'declined' WHERE request_id = $1 AND quote_id <> $2 AND status = 'pending'",
+      [q.request_id, q.quote_id]);
+    await client.query("UPDATE requests SET status = 'accepted', updated_at = NOW() WHERE request_id = $1", [q.request_id]);
+    const { rows: job } = await client.query(
+      "INSERT INTO jobs (quote_id, slot_time, status) VALUES ($1, $2, 'booked') RETURNING *", [q.quote_id, slot]);
+    await client.query("INSERT INTO job_status_logs (job_id, status) VALUES ($1, 'booked')", [job[0].job_id]);
+    await client.query('COMMIT');
+    return res.status(201).json({ job: job[0] });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(err);
+  } finally {
+    client.release();
+  }
+});
 module.exports = router;
