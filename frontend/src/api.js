@@ -71,4 +71,5 @@ export const api = {
   createQuote: (body) => call('/api/quotes', { method: 'POST', body }),
   updateQuote: (id, body) => call(`/api/quotes/${id}`, { method: 'PUT', body }),
   withdrawQuote: (id) => call(`/api/quotes/${id}/withdraw`, { method: 'PATCH' }),
+  acceptQuote: (id, slotTime) => call(`/api/quotes/${id}/accept`, { method: 'POST', body: { slot_time: slotTime } }),
 };

@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Alert, StatusBadge, pkr } from '../components';
+import { Alert, Field, StatusBadge, pkr } from '../components';
 
-// Owner compares the quotes (repair) or offers (trade-in) that shops sent on one request.
+// Owner compares quotes (repair) or offers (trade-in) and accepts one, booking a drop-off slot.
 export default function RequestQuotes() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [request, setRequest] = useState(null);
   const [quotes, setQuotes] = useState(null);
   const [error, setError] = useState('');
+  const [picking, setPicking] = useState(null); // quote_id being accepted
+  const [slot, setSlot] = useState('');
+  const [slotError, setSlotError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     Promise.all([api.getRequest(id), api.listQuotes(id)])
@@ -19,6 +24,19 @@ export default function RequestQuotes() {
   if (error) return <section><Alert>{error}</Alert><Link to="/requests">Back to My Requests</Link></section>;
   if (!request || !quotes) return <p className="muted">Loading…</p>;
   const word = request.request_type === 'trade_in' ? 'offer' : 'quote';
+  const canAccept = request.status === 'open';
+
+  const accept = async (e) => {
+    e.preventDefault();
+    setBusy(true); setSlotError('');
+    try {
+      await api.acceptQuote(picking, slot);
+      navigate('/requests', { state: { notice: `${word === 'offer' ? 'Offer' : 'Quote'} accepted. Your slot is booked.` } });
+    } catch (err) {
+      setSlotError(err.fields?.slot_time || err.message);
+      setBusy(false);
+    }
+  };
 
   return (
     <section>
@@ -40,6 +58,23 @@ export default function RequestQuotes() {
               {q.address}{q.turnaround_days != null ? ` · ready in ${q.turnaround_days} day${q.turnaround_days === 1 ? '' : 's'}` : ''} · sent {new Date(q.created_at).toLocaleDateString()}
             </p>
             {q.note && <p className="desc">{q.note}</p>}
+            {q.status === 'accepted' && <p><strong>Accepted</strong></p>}
+            {canAccept && q.status === 'pending' && picking !== q.quote_id && (
+              <button type="button" className="btn small" onClick={() => { setPicking(q.quote_id); setSlot(''); setSlotError(''); }}>
+                Accept and pick a slot
+              </button>
+            )}
+            {picking === q.quote_id && (
+              <form onSubmit={accept} noValidate>
+                <Field label="Drop-off date and time" error={slotError} hint="Must be in the future">
+                  <input type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} />
+                </Field>
+                <div className="actions">
+                  <button className="btn small" disabled={busy || !slot}>{busy ? 'Booking…' : 'Confirm and book'}</button>
+                  <button type="button" className="btn ghost small" onClick={() => setPicking(null)}>Cancel</button>
+                </div>
+              </form>
+            )}
           </article>
         ))}
       </div>
