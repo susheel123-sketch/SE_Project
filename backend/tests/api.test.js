@@ -306,19 +306,19 @@ test('TC-40 a new shop with no profile cannot add a service', async () => {
 });
   
 // ---------------- Added by Muhammad Alam (Sprint 2): #20 Profile ----------------
-test('TC-49 view my own profile returns my details', async () => {
+test('TC-92 view my own profile returns my details', async () => {
   const res = await api().get('/api/profile').set(auth(ownerToken));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.user.email, 'owner1@test.com');
   assert.equal(res.body.user.name, 'Owner One');
 });
 
-test('TC-50 viewing profile with no token is rejected', async () => {
+test('TC-93 viewing profile with no token is rejected', async () => {
   const res = await api().get('/api/profile');
   assert.equal(res.status, 401);
 });
 
-test('TC-51 editing name and phone updates the profile', async () => {
+test('TC-94 editing name and phone updates the profile', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two Updated', email: 'owner2@test.com', phone: '03001234567' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -326,22 +326,214 @@ test('TC-51 editing name and phone updates the profile', async () => {
   assert.equal(res.body.user.phone, '03001234567');
 });
 
-test('TC-52 editing profile with a blank name is rejected', async () => {
+test('TC-95 editing profile with a blank name is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: '', email: 'owner2@test.com' });
   assert.equal(res.status, 400);
   assert.ok(res.body.fields.name);
 });
 
-test('TC-53 editing profile with an invalid email format is rejected', async () => {
+test('TC-96 editing profile with an invalid email format is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two', email: 'not-an-email' });
   assert.equal(res.status, 400);
   assert.ok(res.body.fields.email);
 });
 
-test('TC-54 editing profile with an email already used by another user is rejected', async () => {
+test('TC-97 editing profile with an email already used by another user is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two', email: 'owner1@test.com' });
   assert.equal(res.status, 409);
+});
+// ---------------- Story #29: Reject fake photo files ----------------
+test('TC-43 fake image file disguised as PNG is rejected with 400', async () => {
+  const fakePng = {
+    buf: Buffer.from('this is plain text, not an image'),
+    name: 'fake.png',
+    type: 'image/png',
+  };
+  const res = await newRequest(ownerToken, {}, [fakePng]);
+  assert.equal(res.status, 400);
+  assert.equal(res.body.error, 'This file is not a real JPG or PNG image.');
+  assert.equal(res.body.fields.photos, 'This file is not a real JPG or PNG image.');
+});
+test('TC-43b real JPG photo uploads successfully', async () => {
+  const realJpg = {
+    buf: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+    name: 'real.jpg',
+    type: 'image/jpeg',
+  };
+  const res = await newRequest(ownerToken, {}, [realJpg]);
+  assert.equal(res.status, 201);
+  assert.equal(res.body.request.photo_ids.length, 1);
+});
+// ---------- Sprint 2 · Story #15: owner sends a request to up to 3 shops ----------
+
+const verifiedShop = async (n) => {
+  const t = await signup(`Shop15 ${n}`, `shop15-${n}@test.com`, 'shop');
+  const { body } = await api().post('/api/shops/me').set(auth(t)).send(shopBody({ shop_name: `Shop15 ${n}` }));
+  await api().patch(`/api/admin/shops/${body.shop.shop_id}/verify`).set(auth(adminToken)).send({ verified: true });
+  return { token: t, id: body.shop.shop_id };
+};
+const sendTo = (token, requestId, shopIds) => api().post(`/api/requests/${requestId}/send`).set(auth(token)).send({ shop_ids: shopIds });
+
+let s15 = [];
+let sentRequest;
+
+test('TC-44 owner sends a draft request to 2 verified shops; it becomes open', async () => {
+  s15 = [await verifiedShop(1), await verifiedShop(2), await verifiedShop(3), await verifiedShop(4)];
+  sentRequest = (await newRequest(ownerToken)).body.request;
+  const res = await sendTo(ownerToken, sentRequest.request_id, [s15[0].id, s15[1].id]);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.request.status, 'open');
+  assert.deepEqual(res.body.shop_ids, [s15[0].id, s15[1].id]);
+});
+
+test('TC-45 sending to 0 shops or more than 3 shops is rejected', async () => {
+  const r = (await newRequest(ownerToken)).body.request;
+  assert.equal((await sendTo(ownerToken, r.request_id, [])).status, 400);
+  assert.equal((await sendTo(ownerToken, r.request_id, s15.map((s) => s.id))).status, 400);
+});
+
+test('TC-46 sending to an unverified shop is rejected', async () => {
+  const t = await signup('Unverified15', 'unverified15@test.com', 'shop');
+  const { body } = await api().post('/api/shops/me').set(auth(t)).send(shopBody({ shop_name: 'Unverified15' }));
+  const r = (await newRequest(ownerToken)).body.request;
+  assert.equal((await sendTo(ownerToken, r.request_id, [s15[0].id, body.shop.shop_id])).status, 400);
+});
+
+test('TC-47 a request cannot be sent twice', async () => {
+  assert.equal((await sendTo(ownerToken, sentRequest.request_id, [s15[2].id])).status, 409);
+});
+
+test("TC-48 only the request's owner can send it; shops cannot", async () => {
+  const r = (await newRequest(ownerToken)).body.request;
+  assert.equal((await sendTo(owner2Token, r.request_id, [s15[0].id])).status, 404);
+  assert.equal((await sendTo(s15[0].token, r.request_id, [s15[0].id])).status, 403);
+});
+
+test('TC-49 a shop sees only the requests sent to it, without the IMEI', async () => {
+  const inbox1 = (await api().get('/api/requests/incoming').set(auth(s15[0].token))).body.requests;
+  const inbox3 = (await api().get('/api/requests/incoming').set(auth(s15[2].token))).body.requests;
+  const mine = inbox1.find((x) => x.request_id === sentRequest.request_id);
+  assert.ok(mine);
+  assert.ok(mine.owner_name);
+  assert.equal(mine.imei_serial, undefined);
+  assert.ok(!inbox3.some((x) => x.request_id === sentRequest.request_id));
+  assert.equal((await api().get('/api/requests/incoming').set(auth(ownerToken))).status, 403);
+});
+
+test('TC-50 a shop can see photos of requests sent to it, but not of others', async () => {
+  const photoId = (await api().get(`/api/requests/${sentRequest.request_id}`).set(auth(ownerToken))).body.request.photo_ids[0];
+  assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[0].token))).status, 200);
+  assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[2].token))).status, 404);
+});
+// ---------- Sprint 2 · Story #9: shop sends, edits and withdraws a quote/offer ----------
+
+const postQuote = (token, body) => api().post('/api/quotes').set(auth(token)).send(body);
+let q9Request;
+let q9A;
+let q9B;
+
+test('TC-80 a shop sends a quote on a request sent to it', async () => {
+  q9Request = (await newRequest(ownerToken)).body.request;
+  await sendTo(ownerToken, q9Request.request_id, [s15[0].id, s15[1].id]);
+  const res = await postQuote(s15[0].token, { request_id: q9Request.request_id, price: 5000, turnaround_days: 3, note: ' New screen ' });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.quote.type, 'quote');
+  assert.equal(Number(res.body.quote.price), 5000);
+  assert.equal(res.body.quote.note, 'New screen');
+  q9A = res.body.quote;
+  q9B = (await postQuote(s15[1].token, { request_id: q9Request.request_id, price: 4000 })).body.quote;
+});
+
+test('TC-81 price must be greater than 0 and turnaround 0 to 60 days', async () => {
+  const id = q9Request.request_id;
+  assert.equal((await postQuote(s15[2].token, { request_id: id, price: 0 })).status, 400);
+  assert.equal((await postQuote(s15[0].token, { request_id: id, price: 'abc' })).status, 400);
+  assert.equal((await postQuote(s15[0].token, { request_id: id, price: 100, turnaround_days: 99 })).status, 400);
+});
+
+test('TC-82 a shop can send only one quote per request', async () => {
+  assert.equal((await postQuote(s15[0].token, { request_id: q9Request.request_id, price: 4500 })).status, 409);
+});
+
+test('TC-83 a shop that did not receive the request, or an owner, cannot quote', async () => {
+  assert.equal((await postQuote(s15[2].token, { request_id: q9Request.request_id, price: 100 })).status, 404);
+  assert.equal((await postQuote(ownerToken, { request_id: q9Request.request_id, price: 100 })).status, 403);
+});
+
+test('TC-84 a shop edits its own quote; other shops cannot', async () => {
+  const edit = (token, body) => api().put(`/api/quotes/${q9A.quote_id}`).set(auth(token)).send(body);
+  const res = await edit(s15[0].token, { price: 3500, turnaround_days: 2 });
+  assert.equal(res.status, 200);
+  assert.equal(Number(res.body.quote.price), 3500);
+  assert.equal((await edit(s15[0].token, { price: -1 })).status, 400);
+  assert.equal((await edit(s15[1].token, { price: 1 })).status, 404);
+});
+
+test('TC-85 owner sees the quotes cheapest first, with shop names; other owners cannot', async () => {
+  const res = await api().get(`/api/quotes?request_id=${q9Request.request_id}`).set(auth(ownerToken));
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.quotes.map((q) => q.quote_id), [q9A.quote_id, q9B.quote_id]);
+  assert.ok(res.body.quotes[0].shop_name);
+  assert.equal((await api().get(`/api/quotes?request_id=${q9Request.request_id}`).set(auth(owner2Token))).status, 404);
+  const shopView = await api().get(`/api/quotes?request_id=${q9Request.request_id}`).set(auth(s15[1].token));
+  assert.deepEqual(shopView.body.quotes.map((q) => q.quote_id), [q9B.quote_id]);
+});
+
+test('TC-86 a withdrawn quote is hidden from the owner and cannot be changed', async () => {
+  const res = await api().patch(`/api/quotes/${q9B.quote_id}/withdraw`).set(auth(s15[1].token));
+  assert.equal(res.body.quote.status, 'withdrawn');
+  assert.equal((await api().put(`/api/quotes/${q9B.quote_id}`).set(auth(s15[1].token)).send({ price: 1 })).status, 409);
+  const list = await api().get(`/api/quotes?request_id=${q9Request.request_id}`).set(auth(ownerToken));
+  assert.deepEqual(list.body.quotes.map((q) => q.quote_id), [q9A.quote_id]);
+});
+
+test('TC-87 a cancelled request cannot receive or change quotes', async () => {
+  await api().patch(`/api/requests/${q9Request.request_id}/cancel`).set(auth(ownerToken));
+  assert.equal((await postQuote(s15[2].token, { request_id: q9Request.request_id, price: 100 })).status, 404);
+  assert.equal((await api().put(`/api/quotes/${q9A.quote_id}`).set(auth(s15[0].token)).send({ price: 1 })).status, 409);
+  const r = (await newRequest(ownerToken)).body.request;
+  await sendTo(ownerToken, r.request_id, [s15[2].id]);
+  await api().patch(`/api/requests/${r.request_id}/cancel`).set(auth(ownerToken));
+  assert.equal((await postQuote(s15[2].token, { request_id: r.request_id, price: 100 })).status, 409);
+});
+
+// ---------- Sprint 2 · Story #10: owner accepts a quote and books a slot ----------
+
+const future = () => new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+const accept = (token, quoteId, slot) =>
+  api().post(`/api/quotes/${quoteId}/accept`).set(auth(token)).send({ slot_time: slot });
+
+let acceptReq;
+let acceptQ1;
+let acceptQ2;
+
+test('TC-88 owner accepts a quote, books a slot, and the other quotes are declined', async () => {
+  acceptReq = (await newRequest(ownerToken)).body.request;
+  await sendTo(ownerToken, acceptReq.request_id, [s15[0].id, s15[1].id]);
+  acceptQ1 = (await postQuote(s15[0].token, { request_id: acceptReq.request_id, price: 4000 })).body.quote;
+  acceptQ2 = (await postQuote(s15[1].token, { request_id: acceptReq.request_id, price: 5000 })).body.quote;
+  const res = await accept(ownerToken, acceptQ1.quote_id, future());
+  assert.equal(res.status, 201);
+  assert.equal(res.body.job.status, 'booked');
+  const list = await api().get(`/api/quotes?request_id=${acceptReq.request_id}`).set(auth(ownerToken));
+  assert.equal(list.body.quotes.find((q) => q.quote_id === acceptQ1.quote_id).status, 'accepted');
+  assert.equal(list.body.quotes.find((q) => q.quote_id === acceptQ2.quote_id).status, 'declined');
+});
+
+test('TC-89 a slot in the past or missing is rejected', async () => {
+  const past = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  assert.equal((await accept(ownerToken, acceptQ2.quote_id, past)).status, 400);
+  assert.equal((await accept(ownerToken, acceptQ2.quote_id, '')).status, 400);
+});
+
+test('TC-90 a request can only be accepted once', async () => {
+  assert.equal((await accept(ownerToken, acceptQ2.quote_id, future())).status, 409);
+});
+
+test('TC-91 only the request owner can accept; shops cannot', async () => {
+  assert.equal((await accept(owner2Token, acceptQ1.quote_id, future())).status, 404);
+  assert.equal((await accept(s15[0].token, acceptQ1.quote_id, future())).status, 403);
 });

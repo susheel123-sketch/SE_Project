@@ -5,17 +5,18 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import MyRequests from './pages/MyRequests';
 import RequestForm from './pages/RequestForm';
+import SendRequest from './pages/SendRequest';
+import RequestQuotes from './pages/RequestQuotes';
 import ShopProfile from './pages/ShopProfile';
 import ShopServices from './pages/ShopServices';
+import ShopInbox from './pages/ShopInbox';
 import AdminShops from './pages/AdminShops';
 import PublicShop from './pages/PublicShop';
 import Profile from './pages/Profile';
 
-const NAV = {
-  owner: [['/requests', 'My Requests'], ['/requests/new', 'New Request'], ['/profile', 'My Profile']],
-  shop: [['/shop/profile', 'Shop Profile'], ['/shop/services', 'My Services'], ['/profile', 'My Profile']],
+  owner: [['/requests', 'My Requests'], ['/requests/new', 'New Request'], ['/profile', 'My Profile']];
+  shop: [['/shop/requests', 'Incoming Requests'], ['/shop/profile', 'Shop Profile'], ['/shop/services', 'My Services'], ['/profile', 'My Profile']];
   admin: [['/admin/shops', 'Verify Shops'], ['/profile', 'My Profile']],
-};
 
 // Sends logged-out users to log in, and users with the wrong role to their own home page.
 function Guard({ role, children }) {
@@ -66,9 +67,12 @@ export default function App() {
           <Route path="/requests" element={<Guard role="owner"><MyRequests /></Guard>} />
           <Route path="/requests/new" element={<Guard role="owner"><RequestForm /></Guard>} />
           <Route path="/requests/:id/edit" element={<Guard role="owner"><RequestForm /></Guard>} />
+          <Route path="/requests/:id/send" element={<Guard role="owner"><SendRequest /></Guard>} />
+                    <Route path="/requests/:id/quotes" element={<Guard role="owner"><RequestQuotes /></Guard>} />
 
           <Route path="/shop/profile" element={<Guard role="shop"><ShopProfile /></Guard>} />
           <Route path="/shop/services" element={<Guard role="shop"><ShopServices /></Guard>} />
+          <Route path="/shop/requests" element={<Guard role="shop"><ShopInbox /></Guard>} />
 
           <Route path="/admin/shops" element={<Guard role="admin"><AdminShops /></Guard>} />
           <Route path="/profile" element={<Guard><Profile /></Guard>} />

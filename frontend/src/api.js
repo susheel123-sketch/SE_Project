@@ -66,4 +66,12 @@ export const api = {
   createRequest: (form) => call('/api/requests', { method: 'POST', form }),
   updateRequest: (id, form) => call(`/api/requests/${id}`, { method: 'PUT', form }),
   cancelRequest: (id) => call(`/api/requests/${id}/cancel`, { method: 'PATCH' }),
+  sendRequest: (id, shopIds) => call(`/api/requests/${id}/send`, { method: 'POST', body: { shop_ids: shopIds } }),
+  incomingRequests: () => call('/api/requests/incoming'),
+  verifiedShops: () => call('/api/shops'),
+    listQuotes: (requestId) => call(`/api/quotes?request_id=${requestId}`),
+  createQuote: (body) => call('/api/quotes', { method: 'POST', body }),
+  updateQuote: (id, body) => call(`/api/quotes/${id}`, { method: 'PUT', body }),
+  withdrawQuote: (id) => call(`/api/quotes/${id}/withdraw`, { method: 'PATCH' }),
+  acceptQuote: (id, slotTime) => call(`/api/quotes/${id}/accept`, { method: 'POST', body: { slot_time: slotTime } }),
 };
