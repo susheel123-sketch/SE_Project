@@ -25,6 +25,7 @@ app.use('/api/requests', require('./routes/requests'));
 app.use('/api/photos', require('./routes/photos'));
 app.use('/api/jobs', require('./routes/jobs'));
 
+app.use('/api/quotes', require('./routes/quotes'));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 

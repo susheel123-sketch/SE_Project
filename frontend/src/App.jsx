@@ -6,6 +6,7 @@ import Signup from './pages/Signup';
 import MyRequests from './pages/MyRequests';
 import RequestForm from './pages/RequestForm';
 import SendRequest from './pages/SendRequest';
+import RequestQuotes from './pages/RequestQuotes';
 import ShopProfile from './pages/ShopProfile';
 import ShopServices from './pages/ShopServices';
 import ShopInbox from './pages/ShopInbox';
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="/requests/new" element={<Guard role="owner"><RequestForm /></Guard>} />
           <Route path="/requests/:id/edit" element={<Guard role="owner"><RequestForm /></Guard>} />
           <Route path="/requests/:id/send" element={<Guard role="owner"><SendRequest /></Guard>} />
+                    <Route path="/requests/:id/quotes" element={<Guard role="owner"><RequestQuotes /></Guard>} />
 
           <Route path="/shop/profile" element={<Guard role="shop"><ShopProfile /></Guard>} />
           <Route path="/shop/services" element={<Guard role="shop"><ShopServices /></Guard>} />
