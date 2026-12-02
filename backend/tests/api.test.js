@@ -324,6 +324,7 @@ test('TC-43b real JPG photo uploads successfully', async () => {
   assert.equal(res.status, 201);
   assert.equal(res.body.request.photo_ids.length, 1);
 });
+
 // ---------- Sprint 2 · Story #15: owner sends a request to up to 3 shops ----------
 
 const verifiedShop = async (n) => {
@@ -495,6 +496,51 @@ test('TC-91 only the request owner can accept; shops cannot', async () => {
   assert.equal((await accept(owner2Token, acceptQ1.quote_id, future())).status, 404);
   assert.equal((await accept(s15[0].token, acceptQ1.quote_id, future())).status, 403);
 });
+
+
+
+// ---------------- Story #7: Trade-in requests ----------------
+test('TC-100 trade-in request without condition, IMEI, or declaration is rejected with 400', async () => {
+  const res = await newRequest(ownerToken, { request_type: 'trade_in' }, [PNG]);
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.condition);
+  assert.ok(res.body.fields.imei_serial);
+  assert.ok(res.body.fields.seller_declared);
+});
+
+test('TC-101 valid trade-in request is created with condition, IMEI, and seller declaration', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '356938035643809',
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 201);
+  assert.equal(res.body.request.request_type, 'trade_in');
+  assert.equal(res.body.request.condition, 'working');
+  assert.equal(res.body.request.imei_serial, '356938035643809');
+  assert.equal(res.body.request.seller_declared, true);
+});
+
+test('TC-102 trade-in IMEI or serial longer than 40 characters is rejected with 400', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '1'.repeat(41),
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.imei_serial);
+});
+
 
 // ---------------- Story #11: Handover & job closure ----------------
 let job11Id;
