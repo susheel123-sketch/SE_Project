@@ -1,5 +1,5 @@
-// Automated API tests for the Sprint 1 stories.
-// Run against a THROWAWAY database:  DATABASE_URL=postgresql://... JWT_SECRET=test npm test
+// Automated API tests for the Sprint 1 and Sprint 2 stories.
+// Run against a THROWAWAY database:  DATABASE_URL=postgresql://.../myapp_test JWT_SECRET=test npm test
 // Test IDs (TC-xx) match the Test Plan document.
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 const { test, before, after } = require('node:test');
@@ -37,6 +37,12 @@ function newRequest(token, fields = {}, photos = [PNG]) {
 }
 
 before(async () => {
+  // Safety guard: this suite DROPS the whole public schema. Refuse to run on anything that is not a test database.
+  const dbUrl = process.env.DATABASE_URL || '';
+  if (!/test/i.test(dbUrl)) {
+    throw new Error('Refusing to run: DATABASE_URL must point at a database whose name contains "test".');
+  }
+
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate();
   ownerToken = await signup('Owner One', 'owner1@test.com', 'owner');
@@ -277,6 +283,7 @@ test('TC-42 editing that request to add a 6th photo is rejected', async () => {
     .attach('photos', PNG, { filename: 'sixth.png', contentType: 'image/png' });
   assert.equal(res.status, 400);
 });
+
 // ---------------- Added by Muhammad Alam (Sprint 1) ----------------
 test('TC-37 login with an empty email and password is rejected', async () => {
   const res = await api().post('/api/auth/login').send({ email: '', password: '' });
@@ -304,21 +311,21 @@ test('TC-40 a new shop with no profile cannot add a service', async () => {
   const res = await api().post('/api/shops/me/services').set(auth(token)).send(svcBody());
   assert.equal(res.status, 400);
 });
-  
+
 // ---------------- Added by Muhammad Alam (Sprint 2): #20 Profile ----------------
-test('TC-92 view my own profile returns my details', async () => {
+test('TC-61 view my own profile returns my details', async () => {
   const res = await api().get('/api/profile').set(auth(ownerToken));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.user.email, 'owner1@test.com');
   assert.equal(res.body.user.name, 'Owner One');
 });
 
-test('TC-93 viewing profile with no token is rejected', async () => {
+test('TC-62 viewing profile with no token is rejected', async () => {
   const res = await api().get('/api/profile');
   assert.equal(res.status, 401);
 });
 
-test('TC-94 editing name and phone updates the profile', async () => {
+test('TC-63 editing name and phone updates the profile', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two Updated', email: 'owner2@test.com', phone: '03001234567' });
   assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -326,25 +333,26 @@ test('TC-94 editing name and phone updates the profile', async () => {
   assert.equal(res.body.user.phone, '03001234567');
 });
 
-test('TC-95 editing profile with a blank name is rejected', async () => {
+test('TC-64 editing profile with a blank name is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: '', email: 'owner2@test.com' });
   assert.equal(res.status, 400);
   assert.ok(res.body.fields.name);
 });
 
-test('TC-96 editing profile with an invalid email format is rejected', async () => {
+test('TC-65 editing profile with an invalid email format is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two', email: 'not-an-email' });
   assert.equal(res.status, 400);
   assert.ok(res.body.fields.email);
 });
 
-test('TC-97 editing profile with an email already used by another user is rejected', async () => {
+test('TC-66 editing profile with an email already used by another user is rejected', async () => {
   const res = await api().put('/api/profile').set(auth(owner2Token))
     .send({ name: 'Owner Two', email: 'owner1@test.com' });
   assert.equal(res.status, 409);
 });
+
 // ---------------- Story #29: Reject fake photo files ----------------
 test('TC-43 fake image file disguised as PNG is rejected with 400', async () => {
   const fakePng = {
@@ -367,6 +375,66 @@ test('TC-43b real JPG photo uploads successfully', async () => {
   assert.equal(res.status, 201);
   assert.equal(res.body.request.photo_ids.length, 1);
 });
+
+// ---------------- Added by Muhammad Alam (Sprint 2): #8 Search ----------------
+test('TC-55 search setup: create and verify a shop with a unique name and category', async () => {
+  const token = await signup('Search Test Owner', 'search-shop@test.com', 'shop');
+  const created = await api().post('/api/shops/me').set(auth(token))
+    .send(shopBody({ shop_name: 'Zeeshan Electronics Hub' }));
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  global.__searchShopId = created.body.shop.shop_id;
+
+  const svc = await api().post('/api/shops/me/services').set(auth(token))
+    .send(svcBody({ device_category: 'Tablet' }));
+  assert.equal(svc.status, 201, JSON.stringify(svc.body));
+
+  const verified = await api().patch(`/api/admin/shops/${global.__searchShopId}/verify`)
+    .set(auth(adminToken)).send({ verified: true });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+});
+
+test('TC-56 searching shops by name returns only matching shops', async () => {
+  const res = await api().get('/api/shops?search=Zeeshan');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok(res.body.shops.some((s) => s.shop_id === global.__searchShopId));
+  assert.ok(res.body.shops.every((s) => s.shop_name.toLowerCase().includes('zeeshan')));
+});
+
+test('TC-57 filtering by device category only returns shops offering that category', async () => {
+  const res = await api().get('/api/shops?device_category=Tablet');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok(res.body.shops.some((s) => s.shop_id === global.__searchShopId));
+});
+
+test('TC-58 combining search and device category narrows the result', async () => {
+  const res = await api().get('/api/shops?search=Zeeshan&device_category=Tablet');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.shops.length, 1);
+  assert.equal(res.body.shops[0].shop_id, global.__searchShopId);
+});
+
+test('TC-59 a search with no matches returns an empty list', async () => {
+  const res = await api().get('/api/shops?search=NoSuchShopXYZ123');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.shops.length, 0);
+});
+
+test('TC-60 device category filter excludes shops without that category', async () => {
+  // Create a verified shop that offers only Phone, so the test does not depend on earlier state.
+  const token = await signup('Phone Only Shop', 'phone-only@test.com', 'shop');
+  const created = await api().post('/api/shops/me').set(auth(token))
+    .send(shopBody({ shop_name: 'Phone Only Shop' }));
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  await api().post('/api/shops/me/services').set(auth(token))
+    .send(svcBody({ device_category: 'Phone' }));
+  await api().patch(`/api/admin/shops/${created.body.shop.shop_id}/verify`)
+    .set(auth(adminToken)).send({ verified: true });
+
+  const res = await api().get('/api/shops?device_category=Tablet');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok(!res.body.shops.some((s) => s.shop_id === created.body.shop.shop_id));
+});
+
 // ---------- Sprint 2 · Story #15: owner sends a request to up to 3 shops ----------
 
 const verifiedShop = async (n) => {
@@ -428,6 +496,7 @@ test('TC-50 a shop can see photos of requests sent to it, but not of others', as
   assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[0].token))).status, 200);
   assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[2].token))).status, 404);
 });
+
 // ---------- Sprint 2 · Story #9: shop sends, edits and withdraws a quote/offer ----------
 
 const postQuote = (token, body) => api().post('/api/quotes').set(auth(token)).send(body);
@@ -536,4 +605,131 @@ test('TC-90 a request can only be accepted once', async () => {
 test('TC-91 only the request owner can accept; shops cannot', async () => {
   assert.equal((await accept(owner2Token, acceptQ1.quote_id, future())).status, 404);
   assert.equal((await accept(s15[0].token, acceptQ1.quote_id, future())).status, 403);
+});
+
+// ---------------- Story #7: Trade-in requests ----------------
+test('TC-100 trade-in request without condition, IMEI, or declaration is rejected with 400', async () => {
+  const res = await newRequest(ownerToken, { request_type: 'trade_in' }, [PNG]);
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.condition);
+  assert.ok(res.body.fields.imei_serial);
+  assert.ok(res.body.fields.seller_declared);
+});
+
+test('TC-101 valid trade-in request is created with condition, IMEI, and seller declaration', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '356938035643809',
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 201);
+  assert.equal(res.body.request.request_type, 'trade_in');
+  assert.equal(res.body.request.condition, 'working');
+  assert.equal(res.body.request.imei_serial, '356938035643809');
+  assert.equal(res.body.request.seller_declared, true);
+});
+
+test('TC-102 trade-in IMEI or serial longer than 40 characters is rejected with 400', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '1'.repeat(41),
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.imei_serial);
+});
+
+// ---------------- Story #11: Handover & job closure ----------------
+let job11Id;
+
+test('TC-103 handover is blocked with 400 until every data-erase checklist item is ticked', async () => {
+  const reqRes = await newRequest(
+    ownerToken,
+    { request_type: 'trade_in', condition: 'working', imei_serial: '998877665544332', seller_declared: 'true' },
+    [PNG],
+  );
+  const reqId = reqRes.body.request.request_id;
+  await sendTo(ownerToken, reqId, [s15[0].id]);
+
+  const { rows: qRows } = await db.query(
+    `INSERT INTO quote_offers (request_id, shop_id, type, price, status)
+     VALUES ($1, $2, 'offer', 15000, 'accepted') RETURNING quote_id`,
+    [reqId, s15[0].id],
+  );
+  const { rows: jRows } = await db.query(
+    `INSERT INTO jobs (quote_id, status) VALUES ($1, 'booked') RETURNING job_id`,
+    [qRows[0].quote_id],
+  );
+  job11Id = jRows[0].job_id;
+
+  const partial = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(ownerToken))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: false });
+  assert.equal(partial.status, 400);
+  assert.ok(partial.body.fields.checklist);
+});
+
+test("TC-104 only the job's owner can confirm handover", async () => {
+  const otherOwner = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(owner2Token))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(otherOwner.status, 404);
+
+  const shopTry = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(s15[0].token))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(shopTry.status, 403);
+});
+
+test('TC-105 shop cannot record outcome before owner completes handover checklist', async () => {
+  const res = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'refurbish_resell' });
+  assert.equal(res.status, 400);
+});
+
+test('TC-106 owner confirms handover when all data-erase checklist items are ticked', async () => {
+  const res = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(ownerToken))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.job.erase_checklist_done, true);
+});
+
+test("TC-107 only the job's shop can record a valid outcome, closing the job", async () => {
+  const wrongShop = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[2].token))
+    .send({ outcome: 'recycle' });
+  assert.equal(wrongShop.status, 404);
+
+  const badOutcome = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'throw_away' });
+  assert.equal(badOutcome.status, 400);
+
+  const ok = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'refurbish_resell' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.job.status, 'closed');
+  assert.equal(ok.body.job.outcome, 'refurbish_resell');
+  assert.ok(ok.body.job.closed_at);
 });

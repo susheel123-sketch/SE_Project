@@ -57,6 +57,7 @@ export const api = {
   updateService: (id, b) => call(`/api/shops/me/services/${id}`, { method: 'PUT', body: b }),
   deleteService: (id) => call(`/api/shops/me/services/${id}`, { method: 'DELETE' }),
   publicShop: (id) => call(`/api/shops/${id}`),
+    searchShops: (params) => call(`/api/shops?${new URLSearchParams(params).toString()}`),
 
   adminShops: (status) => call(`/api/admin/shops?status=${status}`),
   verifyShop: (id, verified) => call(`/api/admin/shops/${id}/verify`, { method: 'PATCH', body: { verified } }),
@@ -69,7 +70,12 @@ export const api = {
   sendRequest: (id, shopIds) => call(`/api/requests/${id}/send`, { method: 'POST', body: { shop_ids: shopIds } }),
   incomingRequests: () => call('/api/requests/incoming'),
   verifiedShops: () => call('/api/shops'),
-    listQuotes: (requestId) => call(`/api/quotes?request_id=${requestId}`),
+
+  getJobs: () => call('/api/jobs'),
+  getJob: (id) => call(`/api/jobs/${id}`),
+  confirmHandover: (id, checklist) => call(`/api/jobs/${id}/handover`, { method: 'PATCH', body: checklist }),
+  recordJobOutcome: (id, outcome) => call(`/api/jobs/${id}/outcome`, { method: 'PATCH', body: { outcome } }),
+  listQuotes: (requestId) => call(`/api/quotes?request_id=${requestId}`),
   createQuote: (body) => call('/api/quotes', { method: 'POST', body }),
   updateQuote: (id, body) => call(`/api/quotes/${id}`, { method: 'PUT', body }),
   withdrawQuote: (id) => call(`/api/quotes/${id}/withdraw`, { method: 'PATCH' }),
