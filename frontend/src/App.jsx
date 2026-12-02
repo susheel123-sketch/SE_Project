@@ -10,16 +10,18 @@ import RequestQuotes from './pages/RequestQuotes';
 import ShopProfile from './pages/ShopProfile';
 import ShopServices from './pages/ShopServices';
 import ShopInbox from './pages/ShopInbox';
+import Jobs from './pages/Jobs';
 import AdminShops from './pages/AdminShops';
 import PublicShop from './pages/PublicShop';
 import SearchShops from './pages/SearchShops';
 
 
 const NAV = {
-  owner: [['/requests', 'My Requests'], ['/requests/new', 'New Request'], ['/shops/search', 'Find a Shop'], ['/profile', 'My Profile']],
-  shop: [['/shop/requests', 'Incoming Requests'], ['/shop/profile', 'Shop Profile'], ['/shop/services', 'My Services'], ['/profile', 'My Profile']],
+  owner: [['/requests', 'My Requests'], ['/requests/new', 'New Request'], ['/shops/search', 'Find a Shop'], ['/jobs', 'My Jobs'], ['/profile', 'My Profile']],
+  shop: [['/shop/requests', 'Incoming Requests'], ['/jobs', 'Jobs'], ['/shop/profile', 'Shop Profile'], ['/shop/services', 'My Services'], ['/profile', 'My Profile']],
   admin: [['/admin/shops', 'Verify Shops'], ['/profile', 'My Profile']],
 };
+
 
 // Sends logged-out users to log in, and users with the wrong role to their own home page.
 function Guard({ role, children }) {
@@ -77,8 +79,9 @@ export default function App() {
           <Route path="/shop/services" element={<Guard role="shop"><ShopServices /></Guard>} />
           <Route path="/shop/requests" element={<Guard role="shop"><ShopInbox /></Guard>} />
 
+          <Route path="/jobs" element={<Guard><Jobs /></Guard>} />
+
           <Route path="/admin/shops" element={<Guard role="admin"><AdminShops /></Guard>} />
-         
           <Route path="*" element={<p className="center muted">Page not found. <Link to="/">Go home</Link></p>} />
         </Routes>
       </main>

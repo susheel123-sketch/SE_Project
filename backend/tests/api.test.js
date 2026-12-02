@@ -435,6 +435,7 @@ test('TC-50 a shop can see photos of requests sent to it, but not of others', as
   assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[0].token))).status, 200);
   assert.equal((await api().get(`/api/photos/${photoId}`).set(auth(s15[2].token))).status, 404);
 });
+
 // ---------- Sprint 2 · Story #9: shop sends, edits and withdraws a quote/offer ----------
 
 const postQuote = (token, body) => api().post('/api/quotes').set(auth(token)).send(body);
@@ -543,4 +544,134 @@ test('TC-90 a request can only be accepted once', async () => {
 test('TC-91 only the request owner can accept; shops cannot', async () => {
   assert.equal((await accept(owner2Token, acceptQ1.quote_id, future())).status, 404);
   assert.equal((await accept(s15[0].token, acceptQ1.quote_id, future())).status, 403);
+});
+
+
+
+// ---------------- Story #7: Trade-in requests ----------------
+test('TC-100 trade-in request without condition, IMEI, or declaration is rejected with 400', async () => {
+  const res = await newRequest(ownerToken, { request_type: 'trade_in' }, [PNG]);
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.condition);
+  assert.ok(res.body.fields.imei_serial);
+  assert.ok(res.body.fields.seller_declared);
+});
+
+test('TC-101 valid trade-in request is created with condition, IMEI, and seller declaration', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '356938035643809',
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 201);
+  assert.equal(res.body.request.request_type, 'trade_in');
+  assert.equal(res.body.request.condition, 'working');
+  assert.equal(res.body.request.imei_serial, '356938035643809');
+  assert.equal(res.body.request.seller_declared, true);
+});
+
+test('TC-102 trade-in IMEI or serial longer than 40 characters is rejected with 400', async () => {
+  const res = await newRequest(
+    ownerToken,
+    {
+      request_type: 'trade_in',
+      condition: 'working',
+      imei_serial: '1'.repeat(41),
+      seller_declared: 'true',
+    },
+    [PNG],
+  );
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.imei_serial);
+});
+
+
+// ---------------- Story #11: Handover & job closure ----------------
+let job11Id;
+
+test('TC-103 handover is blocked with 400 until every data-erase checklist item is ticked', async () => {
+  const reqRes = await newRequest(
+    ownerToken,
+    { request_type: 'trade_in', condition: 'working', imei_serial: '998877665544332', seller_declared: 'true' },
+    [PNG],
+  );
+  const reqId = reqRes.body.request.request_id;
+  await sendTo(ownerToken, reqId, [s15[0].id]);
+
+  const { rows: qRows } = await db.query(
+    `INSERT INTO quote_offers (request_id, shop_id, type, price, status)
+     VALUES ($1, $2, 'offer', 15000, 'accepted') RETURNING quote_id`,
+    [reqId, s15[0].id],
+  );
+  const { rows: jRows } = await db.query(
+    `INSERT INTO jobs (quote_id, status) VALUES ($1, 'booked') RETURNING job_id`,
+    [qRows[0].quote_id],
+  );
+  job11Id = jRows[0].job_id;
+
+  const partial = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(ownerToken))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: false });
+  assert.equal(partial.status, 400);
+  assert.ok(partial.body.fields.checklist);
+});
+
+test("TC-104 only the job's owner can confirm handover", async () => {
+  const otherOwner = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(owner2Token))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(otherOwner.status, 404);
+
+  const shopTry = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(s15[0].token))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(shopTry.status, 403);
+});
+
+test('TC-105 shop cannot record outcome before owner completes handover checklist', async () => {
+  const res = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'refurbish_resell' });
+  assert.equal(res.status, 400);
+});
+
+test('TC-106 owner confirms handover when all data-erase checklist items are ticked', async () => {
+  const res = await api()
+    .patch(`/api/jobs/${job11Id}/handover`)
+    .set(auth(ownerToken))
+    .send({ data_erased: true, accounts_removed: true, locks_removed: true });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.job.erase_checklist_done, true);
+});
+
+test("TC-107 only the job's shop can record a valid outcome, closing the job", async () => {
+  const wrongShop = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[2].token))
+    .send({ outcome: 'recycle' });
+  assert.equal(wrongShop.status, 404);
+
+  const badOutcome = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'throw_away' });
+  assert.equal(badOutcome.status, 400);
+
+  const ok = await api()
+    .patch(`/api/jobs/${job11Id}/outcome`)
+    .set(auth(s15[0].token))
+    .send({ outcome: 'refurbish_resell' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.job.status, 'closed');
+  assert.equal(ok.body.job.outcome, 'refurbish_resell');
+  assert.ok(ok.body.job.closed_at);
 });
