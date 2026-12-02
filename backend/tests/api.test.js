@@ -1,11 +1,12 @@
-// Automated API tests for the Sprint 1 stories.
-// Run against a THROWAWAY database:  DATABASE_URL=postgresql://... JWT_SECRET=test npm test
+// Automated API tests for the Sprint 1 and Sprint 2 stories.
+// Run against a THROWAWAY database:  DATABASE_URL=postgresql://.../myapp_test JWT_SECRET=test npm test
 // Test IDs (TC-xx) match the Test Plan document.
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../src/db');
 const migrate = require('../src/migrate');
 const app = require('../src/app');
@@ -16,6 +17,7 @@ const BIG = Buffer.alloc(5 * 1024 * 1024 + 10, 1);
 
 const api = () => request(app);
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
+const sha256 = (t) => crypto.createHash('sha256').update(t).digest('hex');
 let ownerToken; let owner2Token; let shopToken; let shop2Token; let adminToken;
 
 async function signup(name, email, role, password = 'password123') {
@@ -35,6 +37,12 @@ function newRequest(token, fields = {}, photos = [PNG]) {
 }
 
 before(async () => {
+  // Safety guard: this suite DROPS the whole public schema. Refuse to run on anything that is not a test database.
+  const dbUrl = process.env.DATABASE_URL || '';
+  if (!/test/i.test(dbUrl)) {
+    throw new Error('Refusing to run: DATABASE_URL must point at a database whose name contains "test".');
+  }
+
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate();
   ownerToken = await signup('Owner One', 'owner1@test.com', 'owner');
@@ -275,6 +283,7 @@ test('TC-42 editing that request to add a 6th photo is rejected', async () => {
     .attach('photos', PNG, { filename: 'sixth.png', contentType: 'image/png' });
   assert.equal(res.status, 400);
 });
+
 // ---------------- Added by Muhammad Alam (Sprint 1) ----------------
 test('TC-37 login with an empty email and password is rejected', async () => {
   const res = await api().post('/api/auth/login').send({ email: '', password: '' });
@@ -302,6 +311,48 @@ test('TC-40 a new shop with no profile cannot add a service', async () => {
   const res = await api().post('/api/shops/me/services').set(auth(token)).send(svcBody());
   assert.equal(res.status, 400);
 });
+
+// ---------------- Added by Muhammad Alam (Sprint 2): #20 Profile ----------------
+test('TC-61 view my own profile returns my details', async () => {
+  const res = await api().get('/api/profile').set(auth(ownerToken));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.user.email, 'owner1@test.com');
+  assert.equal(res.body.user.name, 'Owner One');
+});
+
+test('TC-62 viewing profile with no token is rejected', async () => {
+  const res = await api().get('/api/profile');
+  assert.equal(res.status, 401);
+});
+
+test('TC-63 editing name and phone updates the profile', async () => {
+  const res = await api().put('/api/profile').set(auth(owner2Token))
+    .send({ name: 'Owner Two Updated', email: 'owner2@test.com', phone: '03001234567' });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.user.name, 'Owner Two Updated');
+  assert.equal(res.body.user.phone, '03001234567');
+});
+
+test('TC-64 editing profile with a blank name is rejected', async () => {
+  const res = await api().put('/api/profile').set(auth(owner2Token))
+    .send({ name: '', email: 'owner2@test.com' });
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.name);
+});
+
+test('TC-65 editing profile with an invalid email format is rejected', async () => {
+  const res = await api().put('/api/profile').set(auth(owner2Token))
+    .send({ name: 'Owner Two', email: 'not-an-email' });
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.email);
+});
+
+test('TC-66 editing profile with an email already used by another user is rejected', async () => {
+  const res = await api().put('/api/profile').set(auth(owner2Token))
+    .send({ name: 'Owner Two', email: 'owner1@test.com' });
+  assert.equal(res.status, 409);
+});
+
 // ---------------- Story #29: Reject fake photo files ----------------
 test('TC-43 fake image file disguised as PNG is rejected with 400', async () => {
   const fakePng = {
@@ -324,6 +375,7 @@ test('TC-43b real JPG photo uploads successfully', async () => {
   assert.equal(res.status, 201);
   assert.equal(res.body.request.photo_ids.length, 1);
 });
+
 // ---------------- Added by Muhammad Alam (Sprint 2): #8 Search ----------------
 test('TC-55 search setup: create and verify a shop with a unique name and category', async () => {
   const token = await signup('Search Test Owner', 'search-shop@test.com', 'shop');
@@ -368,10 +420,19 @@ test('TC-59 a search with no matches returns an empty list', async () => {
 });
 
 test('TC-60 device category filter excludes shops without that category', async () => {
+  // Create a verified shop that offers only Phone, so the test does not depend on earlier state.
+  const token = await signup('Phone Only Shop', 'phone-only@test.com', 'shop');
+  const created = await api().post('/api/shops/me').set(auth(token))
+    .send(shopBody({ shop_name: 'Phone Only Shop' }));
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  await api().post('/api/shops/me/services').set(auth(token))
+    .send(svcBody({ device_category: 'Phone' }));
+  await api().patch(`/api/admin/shops/${created.body.shop.shop_id}/verify`)
+    .set(auth(adminToken)).send({ verified: true });
+
   const res = await api().get('/api/shops?device_category=Tablet');
-  assert.ok(res.body.shops.every((s) => s.shop_name !== 'Fixit Mobile Lab' || true)); // sanity: no crash
-  // Confirm a shop known NOT to offer Tablet (verified shop from TC-21, "Renamed Shop") is excluded.
-  assert.ok(!res.body.shops.some((s) => s.shop_id === shopId));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.ok(!res.body.shops.some((s) => s.shop_id === created.body.shop.shop_id));
 });
 
 // ---------- Sprint 2 · Story #15: owner sends a request to up to 3 shops ----------
@@ -546,8 +607,6 @@ test('TC-91 only the request owner can accept; shops cannot', async () => {
   assert.equal((await accept(s15[0].token, acceptQ1.quote_id, future())).status, 403);
 });
 
-
-
 // ---------------- Story #7: Trade-in requests ----------------
 test('TC-100 trade-in request without condition, IMEI, or declaration is rejected with 400', async () => {
   const res = await newRequest(ownerToken, { request_type: 'trade_in' }, [PNG]);
@@ -589,7 +648,6 @@ test('TC-102 trade-in IMEI or serial longer than 40 characters is rejected with 
   assert.equal(res.status, 400);
   assert.ok(res.body.fields.imei_serial);
 });
-
 
 // ---------------- Story #11: Handover & job closure ----------------
 let job11Id;
