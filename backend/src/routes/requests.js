@@ -166,7 +166,7 @@ router.put('/:id(\\d+)', requireRole('owner'), handleUpload, async (req, res, ne
     if (!EDITABLE.includes(r.status)) {
       return res.status(409).json({ error: `This request is ${r.status} and can no longer be edited.` });
     }
-        const errors = validateRequest({ ...req.body, request_type: r.request_type, seller_declared: String(r.seller_declared) });
+    const errors = validateRequest({ ...req.body, request_type: r.request_type, seller_declared: String(r.seller_declared) });
     const remove = String(req.body.remove_photo_ids || '').split(',').map(Number).filter(Boolean);
     const current = await photoIds(r.request_id);
     const keep = current.filter((id) => !remove.includes(id));
@@ -176,7 +176,7 @@ router.put('/:id(\\d+)', requireRole('owner'), handleUpload, async (req, res, ne
     if (respondIfErrors(res, errors)) return;
 
     await client.query('BEGIN');
-    
+
     const b = req.body;
     const isTrade = r.request_type === 'trade_in';
     const { rows } = await client.query(
