@@ -62,7 +62,8 @@ You need Node.js 18+ and a PostgreSQL database (local, or a free Neon database).
 cd backend
 cp .env.example .env        # then put your DATABASE_URL and a JWT_SECRET in .env
 npm install
-npm run seed                # creates tables + demo data
+npm run seed                # creates tables + demo accounts and shops
+npm run seed:demo           # optional: realistic demo data (8 verified shops, 5 owners, requests, quotes, jobs)
 npm run dev                 # API on http://localhost:4000
 
 # 2. Web app (second terminal)
@@ -72,7 +73,7 @@ npm install
 npm run dev                 # open http://localhost:5173
 ```
 
-**Demo accounts** (password `Revive@2026`): `admin@revive.demo`, `owner@revive.demo`, `fixit@revive.demo`, `laptopcare@revive.demo`, `gadgetclinic@revive.demo` (this last shop is unverified, for the admin demo).
+**Demo accounts** (password `Revive@2026`). For the final demo use **`ayesha@revive.demo`** (owner with requests at every stage, loaded by `npm run seed:demo`). Base accounts: `admin@revive.demo`, `owner@revive.demo`, `fixit@revive.demo`, `laptopcare@revive.demo`, `gadgetclinic@revive.demo` (this last shop is unverified, for the admin demo).
 
 ## Tests
 
@@ -81,7 +82,7 @@ cd backend
 DATABASE_URL=postgresql://…/a_throwaway_db npm test
 ```
 
-There are 63 automated backend tests. Test IDs run from TC-01 to TC-107.
+There are 83 automated backend tests (Node's built-in test runner + supertest). They call the real API against a real PostgreSQL database, and cover the main paths plus invalid input, permissions (401/403/404) and limits (5 photos, 5 MB, 3 shops, 40-character IMEI). Test IDs run from TC-01 to TC-106.
 
 ⚠️ The tests **wipe the database they run on**. Never point them at the live database.
 
