@@ -73,7 +73,7 @@ npm install
 npm run dev                 # open http://localhost:5173
 ```
 
-**Demo accounts** (password `Revive@2026`). For the final demo use **`ayesha@revive.demo`** (owner with requests at every stage, loaded by `npm run seed:demo`). Base accounts: `admin@revive.demo`, `owner@revive.demo`, `fixit@revive.demo`, `laptopcare@revive.demo`, `gadgetclinic@revive.demo` (this last shop is unverified, for the admin demo).
+**Demo accounts** (password `Revive@2026`). For the final demo use **`zainab@revive.demo`** (owner with requests at every stage, loaded by `npm run seed:demo`). Base accounts: `admin@revive.demo`, `owner@revive.demo`, `fixit@revive.demo`, `laptopcare@revive.demo`, `gadgetclinic@revive.demo` (this last shop is unverified, for the admin demo).
 
 ## Tests
 

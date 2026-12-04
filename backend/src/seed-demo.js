@@ -1,6 +1,6 @@
 // Realistic demo data for the final demo: more verified shops with services, several device owners,
 // and requests at every stage (draft, open with quotes, booked job, closed job) so lists and search look like real use.
-// Run AFTER `npm run seed`. Safe to run more than once: if the demo owner Ayesha already exists, it does nothing.
+// Run AFTER `npm run seed`. Safe to run more than once: if the demo owner Zainab already exists, it does nothing.
 // `npm run seed:demo -- --reset` first deletes ONLY the accounts this script made (and everything they own), then loads it again:
 // use it after a rehearsal so the demo starts from the same state. Base accounts (admin, owner, fixit, laptopcare, gadgetclinic) are kept.
 require('dotenv').config();
@@ -31,7 +31,7 @@ const SHOPS = [
 ];
 
 const OWNERS = [
-  ['Ayesha Khan', 'ayesha@revive.demo', '0300-1234567'],
+  ['Zainab Ali', 'zainab@revive.demo', '0300-1234567'],
   ['Bilal Ahmed', 'bilal@revive.demo', '0321-2345678'],
   ['Sana Malik', 'sana@revive.demo', '0333-3456789'],
   ['Usman Tariq', 'usman@revive.demo', '0345-4567890'],
@@ -87,8 +87,8 @@ async function seedDemo() {
     const { rowCount } = await db.query('DELETE FROM users WHERE email = ANY($1::text[])', [emails]);
     console.log(`Reset: removed ${rowCount} demo accounts and everything they owned.`);
   }
-  if (await userId('ayesha@revive.demo')) {
-    console.log('Demo data already loaded (ayesha@revive.demo exists). Nothing to do.');
+  if (await userId('zainab@revive.demo')) {
+    console.log('Demo data already loaded (zainab@revive.demo exists). Nothing to do.');
     return;
   }
   if (!(await shopId('fixit@revive.demo'))) throw new Error('Run `npm run seed` first: the base demo shops are missing.');
@@ -109,9 +109,9 @@ async function seedDemo() {
     if (!(await userId(email))) await db.query("INSERT INTO users (name, email, password_hash, role, phone) VALUES ($1,$2,$3,'owner',$4)", [name, email, hash, phone]);
   }
 
-  // --- Ayesha (the demo owner): one request at each stage ---
+  // --- Zainab (the demo owner): one request at each stage ---
   // Open with 3 quotes: used in the demo to compare and accept.
-  await request('ayesha@revive.demo', {
+  await request('zainab@revive.demo', {
     device: 'Phone', model: 'Samsung Galaxy A54', status: 'open', at: daysAgo(2, 3), photos: ['phone-cracked.jpg', 'phone-back.jpg'],
     text: 'Dropped it on the road. Screen is cracked across the top and touch does not work in the top corner. Phone still turns on.',
     quotes: [
@@ -121,7 +121,7 @@ async function seedDemo() {
     ],
   });
   // Booked job: used in the demo for the data-erase handover.
-  const dell = await request('ayesha@revive.demo', {
+  const dell = await request('zainab@revive.demo', {
     device: 'Laptop', model: 'Dell Inspiron 15 3520', status: 'accepted', at: daysAgo(5, 2), photos: ['laptop-keyboard.jpg'],
     text: 'Four keys stopped working (T, Y, G, H) after tea spilled on the keyboard. Everything else works.',
     quotes: [
@@ -131,7 +131,7 @@ async function seedDemo() {
   });
   await job(dell.quoteIds['laptopcare@revive.demo'], daysAhead(1, 12));
   // Open trade-in with 2 offers.
-  await request('ayesha@revive.demo', {
+  await request('zainab@revive.demo', {
     type: 'trade_in', device: 'Phone', model: 'iPhone 11 64GB', status: 'open', condition: 'working', imei: '356789104523671',
     at: daysAgo(1, 6), photos: ['phone-tradein.jpg'],
     text: 'Upgrading my phone. Battery health 81%, small scratch on the back, Face ID works. Box and cable included.',
@@ -141,7 +141,7 @@ async function seedDemo() {
     ],
   });
   // Closed trade-in from last week.
-  const oppo = await request('ayesha@revive.demo', {
+  const oppo = await request('zainab@revive.demo', {
     type: 'trade_in', device: 'Phone', model: 'Oppo A57', status: 'accepted', condition: 'partly_working', imei: '861234056789012',
     at: daysAgo(9, 1), photos: ['phone-cracked-2.jpg'],
     text: 'Old phone, screen cracked and speaker is weak. Selling it as it is.',
@@ -176,7 +176,7 @@ async function seedDemo() {
   });
 
   console.log('Demo data ready: 6 more verified shops, 4 owners, 9 requests with photos, quotes, 1 booked job and 1 closed job.');
-  console.log(`Demo owner: ayesha@revive.demo (password ${PASSWORD}). Other new logins: bilal@, sana@, usman@ and the shop emails, all @revive.demo.`);
+  console.log(`Demo owner: zainab@revive.demo (password ${PASSWORD}). Other new logins: bilal@, sana@, usman@ and the shop emails, all @revive.demo.`);
 }
 
 seedDemo()
