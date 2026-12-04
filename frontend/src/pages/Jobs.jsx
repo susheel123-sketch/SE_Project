@@ -162,7 +162,7 @@ export default function Jobs() {
   }, []);
 
   const handleUpdated = (updatedJob) => {
-    setJobs((prev) => prev.map((j) => (j.job_id === updatedJob.job_id ? updatedJob : j)));
+    setJobs((prev) => prev.map((j) => (j.job_id === updatedJob.job_id ? { ...j, ...updatedJob } : j)));
   };
 
   if (loading) return <p className="muted">Loading jobs…</p>;
