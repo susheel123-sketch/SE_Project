@@ -75,6 +75,7 @@ a { color: var(--green); }
 input, select, textarea {
   font: inherit; padding: .55rem .7rem; border: 1px solid #c8d1cd; border-radius: 8px; background: #fff; width: 100%;
 }
+input[type=checkbox], input[type=radio] { width: auto; flex-shrink: 0; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; border-color: var(--green); }
 .has-error input, .has-error select, .has-error textarea { border-color: var(--red); }
 .error-text { color: var(--red); font-size: .85rem; }

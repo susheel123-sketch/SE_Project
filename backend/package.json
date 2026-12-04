@@ -9,6 +9,7 @@
     "dev": "node --watch src/index.js",
     "migrate": "node src/migrate.js",
     "seed": "node src/seed.js",
+    "seed:demo": "node src/seed-demo.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js"
   },
   "engines": {
